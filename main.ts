@@ -2,7 +2,7 @@ import { runBot, type BotState, type Batch, type OrderInput } from './vendor/mak
 
 // All decisions depend only on the replay. Amounts and liquidation accounting use integers.
 const SOL = 1_000_000_000n;
-const P = {
+const CONFIG = {
   window: 30, age: 1500, net: 1, buyers: 4, rise: 0.025,
   nearHigh: 0.98, maxRise: 0.5, concentration: 0.75,
   minReserve: 60, maxReserve: 82, initial: 0.20, add: 0.2, stake: 1.0,
@@ -46,12 +46,12 @@ function pressure(t: Tape, slot: number): { valid: boolean; net: number; price: 
   let base = 0, last = 0, high = 0, old = 0, recent = 0, bought = 0, largest = 0;
   const wallets = new Map<string, number>();
   for (const x of t.ticks) {
-    if (x.slot <= slot - P.window) { base = x.price; continue; }
+    if (x.slot <= slot - CONFIG.window) { base = x.price; continue; }
     if (!base) base = x.price;
     last = x.price;
     high = Math.max(high, last);
     const sign = x.buy ? x.amount : -x.amount;
-    if (x.slot <= slot - P.window / 2) old += sign;
+    if (x.slot <= slot - CONFIG.window / 2) old += sign;
     else recent += sign;
     if (x.buy) {
       bought += x.amount;
@@ -62,9 +62,9 @@ function pressure(t: Tape, slot: number): { valid: boolean; net: number; price: 
   }
   const rise = base > 0 ? last / base - 1 : 0;
   return {
-    valid: wallets.size >= P.buyers && old + recent >= P.net && recent > 0 && recent >= old &&
-      rise >= P.rise && rise <= P.maxRise && last >= high * P.nearHigh &&
-      largest <= bought * P.concentration,
+    valid: wallets.size >= CONFIG.buyers && old + recent >= CONFIG.net && recent > 0 && recent >= old &&
+      rise >= CONFIG.rise && rise <= CONFIG.maxRise && last >= high * CONFIG.nearHigh &&
+      largest <= bought * CONFIG.concentration,
     net: old + recent, price: last,
   };
 }
@@ -99,7 +99,7 @@ await runBot({
       const t = tapes.get(mint)!;
       let n = 0;
       // Retain one observation preceding the window so a first buy is measured against its pre-run price.
-      while (n + 1 < t.ticks.length && t.ticks[n + 1].slot <= now - P.window) n++;
+      while (n + 1 < t.ticks.length && t.ticks[n + 1].slot <= now - CONFIG.window) n++;
       if (n) t.ticks.splice(0, n);
       if (t.ticks.length > 2048) t.ticks.splice(0, t.ticks.length - 2048);
     }
@@ -137,7 +137,7 @@ await runBot({
     const limit = state.hello.caps.max_orders_per_batch;
     const tx = state.txFeeLamports();
     let free = state.freeCashLamports();
-    let room = minimum(lamports(P.exposure), equity * 40n / 100n) - exposure;
+    let room = minimum(lamports(CONFIG.exposure), equity * 40n / 100n) - exposure;
     let slots = state.hello.caps.max_open_positions - state.committedPositionCount();
     let mainCount = [...lives.values()].filter(h => !h.probe).length;
 
@@ -153,8 +153,8 @@ await runBot({
       }
       const ratio = Number(values.get(mint) ?? 0n) / Number(pos.cost_lamports);
       h.bestRatio = Math.max(h.bestRatio, ratio);
-      if (h.probe || halted || ratio <= 1 - P.stop || now - h.opened >= P.hold ||
-          (h.bestRatio >= 1 + P.arm && ratio <= h.bestRatio * (1 - P.trail))) h.closing = true;
+      if (h.probe || halted || ratio <= 1 - CONFIG.stop || now - h.opened >= CONFIG.hold ||
+          (h.bestRatio >= 1 + CONFIG.arm && ratio <= h.bestRatio * (1 - CONFIG.trail))) h.closing = true;
       if (busy.has(mint) || orders.length >= limit) continue;
       const c = state.curves.get(mint);
       if (!c || c.complete) continue;
@@ -164,8 +164,8 @@ await runBot({
         continue;
       }
       const signal = pressure(tapes.get(mint)!, now);
-      if (signal.net <= 0 || signal.price < h.lastAdd * (1 + P.addStep) || ratio < 1.05) continue;
-      const amount = minimum(lamports(P.add), lamports(P.stake) - h.spent,
+      if (signal.net <= 0 || signal.price < h.lastAdd * (1 + CONFIG.addStep) || ratio < 1.05) continue;
+      const amount = minimum(lamports(CONFIG.add), lamports(CONFIG.stake) - h.spent,
         state.maxBuyLamports(mint) * 94n / 100n, room, free - tx - equity * 55n / 100n);
       if (amount < 15_000_000n) continue;
       orders.push({ side: 'buy', mint, quote_lamports: amount, max_slippage_bps: 150 });
@@ -179,7 +179,7 @@ await runBot({
       if (halted || slots <= 0 || orders.length >= limit || lives.has(mint) || busy.has(mint)) return false;
       const c = state.curves.get(mint);
       if (!c || c.complete) return false;
-      const amount = minimum(lamports(probe ? P.probe : P.initial), state.maxBuyLamports(mint) * 94n / 100n,
+      const amount = minimum(lamports(probe ? CONFIG.probe : CONFIG.initial), state.maxBuyLamports(mint) * 94n / 100n,
         room, free - tx - equity * 55n / 100n);
       if (amount < (probe ? 12_000_000n : 15_000_000n)) return false;
       orders.push({ side: 'buy', mint, quote_lamports: amount, max_slippage_bps: probe ? 400 : 150 });
@@ -191,25 +191,25 @@ await runBot({
     const candidates: { mint: string; score: number; price: number }[] = [];
     for (const mint of touched) {
       const t = tapes.get(mint)!, c = state.curves.get(mint)!;
-      if (lives.has(mint) || now < t.cooldown || t.rounds >= 1 || now - t.born < P.age || c.complete) continue;
+      if (lives.has(mint) || now < t.cooldown || t.rounds >= 1 || now - t.born < CONFIG.age || c.complete) continue;
       const reserve = Number(c.real_quote_reserves) / 1e9;
-      if (reserve < P.minReserve || reserve > P.maxReserve) continue;
+      if (reserve < CONFIG.minReserve || reserve > CONFIG.maxReserve) continue;
       const s = pressure(t, now);
       if (s.valid) candidates.push({ mint, score: s.net, price: s.price });
     }
     candidates.sort((a, b) => b.score - a.score || (a.mint < b.mint ? -1 : a.mint > b.mint ? 1 : 0));
     for (const c of candidates) {
-      if (mainCount >= P.mainSlots) break;
+      if (mainCount >= CONFIG.mainSlots) break;
       if (enter(c.mint, false, c.price)) mainCount++;
     }
     // Pace probes from replay slots only. Leave a two-hour margin in a six-hour run.
-    const progress = Math.min(1, (now - startSlot) / P.paceSlots);
-    const needCoin = tradedCoins.size < Math.ceil(P.targetCoins * progress);
-    const needFill = filled < Math.ceil(P.targetFills * progress);
+    const progress = Math.min(1, (now - startSlot) / CONFIG.paceSlots);
+    const needCoin = tradedCoins.size < Math.ceil(CONFIG.targetCoins * progress);
+    const needFill = filled < Math.ceil(CONFIG.targetFills * progress);
     if ((needCoin || needFill) && ![...lives.values()].some(h => h.probe)) {
       const probes = [...touched].filter(mint => {
         const t = tapes.get(mint)!, c = state.curves.get(mint)!;
-        return now - t.born >= P.age && now >= t.cooldown && !c.complete &&
+        return now - t.born >= CONFIG.age && now >= t.cooldown && !c.complete &&
           c.real_quote_reserves >= 3n * SOL && (!needCoin || !tradedCoins.has(mint));
       });
       probes.sort((a, b) => {
