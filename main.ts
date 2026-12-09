@@ -3,12 +3,12 @@ import { runBot, type BotState, type Batch, type OrderInput } from './vendor/mak
 // All decisions depend only on the replay. Amounts and liquidation accounting use integers.
 const SOL = 1_000_000_000n;
 const P = {
-  window: 45, age: 1200, net: 2, buyers: 5, rise: 0.06,
-  nearHigh: 0.98, maxRise: 0.6, concentration: 0.70,
-  minReserve: 20, maxReserve: 70, initial: 0.08, add: 0.15, stake: 1.0,
-  stop: 0.10, trail: 0.14, arm: 0.06, hold: 750,
+  window: 150, age: 1500, net: 3, buyers: 8, rise: 0.08,
+  nearHigh: 0.97, maxRise: 0.8, concentration: 0.55,
+  minReserve: 20, maxReserve: 75, initial: 0.10, add: 0.2, stake: 1.2,
+  stop: 0.15, trail: 0.20, arm: 0.08, hold: 3000,
   addStep: 0.03, mainSlots: 4, exposure: 3,
-  probe: 0.012, targetCoins: 26, targetFills: 224, paceSlots: 36000,
+  probe: 0.012, targetCoins: 26, targetFills: 0, paceSlots: 36000,
 };
 type Tick = { slot: number; price: number; amount: number; buy: boolean; user: string };
 type Tape = {
@@ -62,7 +62,7 @@ function pressure(t: Tape, slot: number): { valid: boolean; net: number; price: 
   }
   const rise = base > 0 ? last / base - 1 : 0;
   return {
-    valid: wallets.size >= P.buyers && old + recent >= P.net && recent > 0 && recent >= old &&
+    valid: wallets.size >= P.buyers && old > 0 && old + recent >= P.net && recent > 0 && recent >= old &&
       rise >= P.rise && rise <= P.maxRise && last >= high * P.nearHigh &&
       largest <= bought * P.concentration,
     net: old + recent, price: last,
