@@ -3,11 +3,11 @@ import { runBot, type BotState, type Batch, type OrderInput } from './vendor/mak
 // All decisions depend only on the replay. Amounts and liquidation accounting use integers.
 const SOL = 1_000_000_000n;
 const P = {
-  window: 30, age: 500, net: 1, buyers: 5, rise: 0.05,
-  nearHigh: 0.95, maxRise: 1.5, concentration: 0.85,
-  minReserve: 3, maxReserve: 60, initial: 0.07, add: 0.2, stake: 1.5,
-  stop: 0.20, trail: 0.28, arm: 0.06, hold: 1500,
-  addStep: 0.005, mainSlots: 5, exposure: 4,
+  window: 45, age: 1200, net: 2, buyers: 5, rise: 0.06,
+  nearHigh: 0.98, maxRise: 0.6, concentration: 0.70,
+  minReserve: 20, maxReserve: 70, initial: 0.08, add: 0.15, stake: 1.0,
+  stop: 0.10, trail: 0.14, arm: 0.06, hold: 750,
+  addStep: 0.03, mainSlots: 4, exposure: 3,
   probe: 0.012, targetCoins: 26, targetFills: 224, paceSlots: 36000,
 };
 type Tick = { slot: number; price: number; amount: number; buy: boolean; user: string };
@@ -164,7 +164,7 @@ await runBot({
         continue;
       }
       const signal = pressure(tapes.get(mint)!, now);
-      if (signal.net <= 0 || signal.price < h.lastAdd * (1 + P.addStep) || ratio < 0.98) continue;
+      if (signal.net <= 0 || signal.price < h.lastAdd * (1 + P.addStep) || ratio < 1.05) continue;
       const amount = minimum(lamports(P.add), lamports(P.stake) - h.spent,
         state.maxBuyLamports(mint) * 94n / 100n, room, free - tx - equity * 55n / 100n);
       if (amount < 15_000_000n) continue;
