@@ -3,10 +3,10 @@ import { runBot, type BotState, type Batch, type OrderInput } from './vendor/mak
 // All decisions depend only on the replay. Amounts and liquidation accounting use integers.
 const SOL = 1_000_000_000n;
 const P = {
-  window: 150, age: 1500, net: 3, buyers: 8, rise: 0.08,
-  nearHigh: 0.97, maxRise: 0.8, concentration: 0.55,
-  minReserve: 20, maxReserve: 75, initial: 0.10, add: 0.2, stake: 1.2,
-  stop: 0.15, trail: 0.20, arm: 0.08, hold: 3000,
+  window: 30, age: 800, net: 1.5, buyers: 5, rise: 0.04,
+  nearHigh: 0.97, maxRise: 0.7, concentration: 0.75,
+  minReserve: 15, maxReserve: 75, initial: 0.15, add: 0.15, stake: 0.6,
+  stop: 0.08, trail: 0.08, arm: 0.04, hold: 120,
   addStep: 0.03, mainSlots: 4, exposure: 3,
   probe: 0.012, targetCoins: 26, targetFills: 0, paceSlots: 36000,
 };
@@ -62,7 +62,7 @@ function pressure(t: Tape, slot: number): { valid: boolean; net: number; price: 
   }
   const rise = base > 0 ? last / base - 1 : 0;
   return {
-    valid: wallets.size >= P.buyers && old > 0 && old + recent >= P.net && recent > 0 && recent >= old &&
+    valid: wallets.size >= P.buyers && old + recent >= P.net && recent > 0 && recent >= old &&
       rise >= P.rise && rise <= P.maxRise && last >= high * P.nearHigh &&
       largest <= bought * P.concentration,
     net: old + recent, price: last,
@@ -168,7 +168,7 @@ await runBot({
       const amount = minimum(lamports(P.add), lamports(P.stake) - h.spent,
         state.maxBuyLamports(mint) * 94n / 100n, room, free - tx - equity * 55n / 100n);
       if (amount < 15_000_000n) continue;
-      orders.push({ side: 'buy', mint, quote_lamports: amount, max_slippage_bps: 1200 });
+      orders.push({ side: 'buy', mint, quote_lamports: amount, max_slippage_bps: 150 });
       h.spent += amount;
       h.lastAdd = signal.price;
       room -= amount;
@@ -182,7 +182,7 @@ await runBot({
       const amount = minimum(lamports(probe ? P.probe : P.initial), state.maxBuyLamports(mint) * 94n / 100n,
         room, free - tx - equity * 55n / 100n);
       if (amount < (probe ? 12_000_000n : 15_000_000n)) return false;
-      orders.push({ side: 'buy', mint, quote_lamports: amount, max_slippage_bps: probe ? 400 : 1200 });
+      orders.push({ side: 'buy', mint, quote_lamports: amount, max_slippage_bps: probe ? 400 : 150 });
       lives.set(mint, { opened: now, bestRatio: 0, lastAdd: price, spent: amount,
         probe, closing: false, bought: false });
       free -= amount + tx; room -= amount; slots--;
