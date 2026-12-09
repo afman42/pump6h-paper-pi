@@ -3,10 +3,10 @@ import { runBot, type BotState, type Batch, type OrderInput } from './vendor/mak
 // All decisions depend only on the replay. Amounts and liquidation accounting use integers.
 const SOL = 1_000_000_000n;
 const P = {
-  window: 60, age: 1000, net: 0.5, buyers: 3, rise: 0.015,
-  nearHigh: 0.95, maxRise: 0.4, concentration: 0.85,
-  minReserve: 20, maxReserve: 75, initial: 0.15, add: 0.15, stake: 0.8,
-  stop: 0.10, trail: 0.12, arm: 0.08, hold: 600,
+  window: 30, age: 1500, net: 1, buyers: 4, rise: 0.025,
+  nearHigh: 0.98, maxRise: 0.5, concentration: 0.75,
+  minReserve: 60, maxReserve: 82, initial: 0.20, add: 0.2, stake: 1.0,
+  stop: 0.08, trail: 0.10, arm: 0.05, hold: 1000,
   addStep: 0.03, mainSlots: 4, exposure: 3,
   probe: 0.012, targetCoins: 26, targetFills: 0, paceSlots: 36000,
 };
@@ -99,7 +99,7 @@ await runBot({
       const t = tapes.get(mint)!;
       let n = 0;
       // Retain one observation preceding the window so a first buy is measured against its pre-run price.
-      while (n + 1 < t.ticks.length && t.ticks[n + 1].slot <= now - 2500) n++;
+      while (n + 1 < t.ticks.length && t.ticks[n + 1].slot <= now - P.window) n++;
       if (n) t.ticks.splice(0, n);
       if (t.ticks.length > 2048) t.ticks.splice(0, t.ticks.length - 2048);
     }
@@ -191,14 +191,11 @@ await runBot({
     const candidates: { mint: string; score: number; price: number }[] = [];
     for (const mint of touched) {
       const t = tapes.get(mint)!, c = state.curves.get(mint)!;
-      if (lives.has(mint) || now < t.cooldown || t.rounds >= 2 || now - t.born < P.age || c.complete) continue;
+      if (lives.has(mint) || now < t.cooldown || t.rounds >= 1 || now - t.born < P.age || c.complete) continue;
       const reserve = Number(c.real_quote_reserves) / 1e9;
       if (reserve < P.minReserve || reserve > P.maxReserve) continue;
       const s = pressure(t, now);
-      let priorHigh = 0;
-      for (const x of t.ticks) if (x.slot > now - 2500 && x.slot < now - P.window) priorHigh = Math.max(priorHigh, x.price);
-      const recovery = priorHigh > 0 && s.price / priorHigh >= 0.55 && s.price / priorHigh <= 0.8;
-      if (s.valid && recovery) candidates.push({ mint, score: s.net, price: s.price });
+      if (s.valid) candidates.push({ mint, score: s.net, price: s.price });
     }
     candidates.sort((a, b) => b.score - a.score || (a.mint < b.mint ? -1 : a.mint > b.mint ? 1 : 0));
     for (const c of candidates) {
